@@ -10,13 +10,18 @@ RabbitMQ 4, Bootstrap 5, and jQuery. The UI is in English.
 - Private file storage and metadata in MySQL.
 - A separate, paginated file list with manual deletion.
 - Expiration 24 hours after upload, checked every minute.
-- RabbitMQ notification messages for manual and automatic deletion. SMTP and
-  the email consumer are intentionally not implemented.
+- RabbitMQ-backed email notifications for manual and automatic deletion.
+  Laravel's log mailer works locally without an SMTP server.
 
 ## Local setup
 
 Requirements: Docker Engine with Docker Compose v2, Node.js 24 with npm, and Git.
 Host PHP and Composer are not required. Commands below assume Linux.
+
+The Docker image provides the PHP runtime and Composer; application code and
+dependencies are bind-mounted from the checkout. Build frontend assets and install
+Composer dependencies on the host checkout using the commands below before starting
+the application. The image alone is not a standalone application deployment.
 
 ```sh
 git clone https://github.com/Alexandrovich99Egor/upload-file-task.git
@@ -61,8 +66,9 @@ docker compose up -d app nginx scheduler
 - RabbitMQ management: http://127.0.0.1:15672/ (credentials from `.env`).
 - MySQL from the host: `127.0.0.1:3306` (database and credentials from `.env`).
 
-Host ports are bound to loopback. If a port is occupied, change its host-side
-mapping in `compose.yaml`. After changing scheduler configuration or code, run
+MySQL and RabbitMQ management ports are bound to loopback. Nginx publishes port
+8080 on all host interfaces. If a port is occupied, change its host-side mapping
+in `compose.yaml`. After changing scheduler configuration or code, run
 `docker compose restart scheduler`. After frontend changes, run `npm run build`.
 
 MySQL and RabbitMQ use named Docker volumes. Uploaded documents are in
@@ -76,6 +82,10 @@ changed by editing `.env`.
 - `DocumentController`: HTTP input/output.
 - `DocumentService`: upload, listing, deletion, and expiration.
 - `DeletionNotificationService`: transactional outbox and RabbitMQ publishing.
+- `RabbitMqService`: shared RabbitMQ connection and queue setup with cleanup.
+- `ConsumeDeletionNotifications`: consumer loop and acknowledgements.
+- `DeletionNotificationConsumer`: event validation and mail delivery.
+- `DocumentDeleteMail`: deletion email content.
 - `routes/console.php`: scheduled commands.
 
 Routes: `GET /`, `GET /documents`, `POST /documents` (multipart field `file`),
@@ -108,18 +118,36 @@ retrying deletion also handles an already-missing file.
 
 Pending notifications are published every minute as persistent JSON messages to a
 durable RabbitMQ queue, with publisher confirmations. Broker failures leave events
-pending for the next run. Delivery is at least once: consumers must deduplicate by
-`event_id` (also the AMQP `message_id`) because a crash after broker confirmation but
-before the database update can cause redelivery.
+pending for the next run. Delivery is at least once: a crash after broker confirmation
+but before the database update can cause redelivery. The consumer does not deduplicate
+events, so duplicate emails are possible, including after a crash between mail
+sending and acknowledgement.
 
 Message fields: `event_id`, `type` (`document.deleted`), `to`, `subject`, `body`,
 `document` (id, name, size, uploaded_at, expires_at), `reason` (`manual` or `expired`),
-and `deleted_at`. There is no email consumer or SMTP integration; messages remain
-in RabbitMQ until consumed. Published event records are retained in MySQL.
+and `deleted_at`. The consumer reads `document.name`, `reason`, and `deleted_at`,
+then sends an email to the current `DOCUMENT_NOTIFICATION_EMAIL` from configuration.
+The event's `to` field records the recipient at deletion time; it does not override
+the current configuration. Published event records are retained in MySQL.
+
+Set `MAIL_MAILER=log` for local verification and inspect `storage/logs/laravel.log`
+(with the default logging configuration). SMTP can be configured through Laravel's
+mail settings if needed. The scheduler starts the consumer in the background every minute with a
+55-second listening limit and overlap protection. `--once` exits after processing one message; combine it
+with `--timeout` to also exit when the queue is empty. A synchronous mail send can
+outlast the listening limit.
+
+Messages are acknowledged only after sending succeeds. Invalid JSON or invalid
+event fields are rejected without requeue (no dead-letter queue is configured).
+On mail failure, the message is requeued and the consumer exits with failure for
+a later retry. Restart the scheduler after updating its code or configuration.
 
 Commands for manual operation:
 
 ```sh
 docker compose exec app php artisan documents:delete-expired
 docker compose exec app php artisan documents:publish-notifications
+docker compose exec app php artisan documents:consume-notifications --once --timeout=10
 ```
+
+AI usage and reconstructed prompt summaries are documented in [AI_PROMPTS.md](AI_PROMPTS.md).

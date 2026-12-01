@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Models\Document;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use PhpAmqpLib\Connection\AMQPStreamConnection;
+use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Message\AMQPMessage;
 use RuntimeException;
 
 class DeletionNotificationService
 {
+    public function __construct(private RabbitMqService $rabbitmq) {}
+
     public function record(Document $document, string $reason): void
     {
         $recipient = config('documents.notification_email');
@@ -50,15 +52,7 @@ class DeletionNotificationService
             return 0;
         }
 
-        $config = config('documents.rabbitmq');
-        $connection = new AMQPStreamConnection(
-            $config['host'], $config['port'], $config['user'], $config['password'], $config['vhost'],
-            connection_timeout: 3.0, read_write_timeout: 5.0,
-        );
-
-        try {
-            $channel = $connection->channel();
-            $channel->queue_declare($config['queue'], false, true, false, false);
+        return $this->rabbitmq->withChannel(function (AMQPChannel $channel, string $queue) use ($ids): int {
             $channel->confirm_select();
             $channel->set_nack_handler(function (): void {
                 throw new RuntimeException('RabbitMQ rejected the notification.');
@@ -69,7 +63,7 @@ class DeletionNotificationService
 
             $published = 0;
             foreach ($ids as $id) {
-                $published += DB::transaction(function () use ($id, $channel, $config): int {
+                $published += DB::transaction(function () use ($id, $channel, $queue): int {
                     $notification = DB::table('deletion_notifications')->where('id', $id)->lockForUpdate()->first();
                     if ($notification === null || $notification->published_at !== null) {
                         return 0;
@@ -80,7 +74,7 @@ class DeletionNotificationService
                         'delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT,
                         'message_id' => $notification->event_id,
                         'type' => 'document.deleted',
-                    ]), '', $config['queue'], true);
+                    ]), '', $queue, true);
                     $channel->wait_for_pending_acks_returns(5.0);
                     DB::table('deletion_notifications')->where('id', $id)->update([
                         'published_at' => now(),
@@ -92,8 +86,6 @@ class DeletionNotificationService
             }
 
             return $published;
-        } finally {
-            $connection->close();
-        }
+        });
     }
 }

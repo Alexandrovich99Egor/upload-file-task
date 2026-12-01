@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Document;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -47,7 +48,7 @@ class DocumentService
         $deleted = 0;
         $failed = 0;
         Document::query()->where('expires_at', '<=', now())->select('id')
-            ->chunkById(100, function ($documents) use (&$deleted, &$failed): void {
+            ->chunkById(100, function (Collection $documents) use (&$deleted, &$failed): void {
                 foreach ($documents as $document) {
                     try {
                         $deleted += (int) $this->delete($document->id, true);
