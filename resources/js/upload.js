@@ -8,8 +8,8 @@ if (input) {
     let dragDepth = 0;
     let uploading = false;
     const formatSize = (bytes) => bytes < 1024 * 1024
-        ? `${Math.ceil(bytes / 1024)} КБ`
-        : `${(bytes / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
+        ? `${Math.ceil(bytes / 1024)} KB`
+        : `${(bytes / 1024 / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`;
     const key = (file) => `${file.name}:${file.size}:${file.lastModified}`;
 
     function render() {
@@ -20,8 +20,8 @@ if (input) {
             $('<span>', { class: `file-type ${extension}`, text: extension.toUpperCase(), 'aria-hidden': 'true' }).appendTo(row);
             const details = $('<div>', { class: 'file-details' }).appendTo(row);
             $('<div>', { class: 'file-name', text: file.name }).appendTo(details);
-            $('<div>', { class: 'file-meta', text: `${formatSize(file.size)} · Готов к загрузке` }).appendTo(details);
-            $('<button>', { type: 'button', class: 'btn remove-file', disabled: uploading, text: '×', 'aria-label': `Убрать ${file.name}` })
+            $('<div>', { class: 'file-meta', text: `${formatSize(file.size)} · Ready to upload` }).appendTo(details);
+            $('<button>', { type: 'button', class: 'btn remove-file', disabled: uploading, text: '×', 'aria-label': `Remove ${file.name}` })
                 .on('click', () => {
                     files.splice(index, 1);
                     render();
@@ -34,8 +34,8 @@ if (input) {
         $('#clear-files').toggleClass('d-none', files.length === 0);
         $('#upload-button').prop('disabled', uploading || files.length === 0);
         $('#selection-summary').text(files.length
-            ? `Выбрано: ${files.length} · ${formatSize(files.reduce((sum, file) => sum + file.size, 0))}`
-            : 'Файлы не выбраны');
+            ? `Selected: ${files.length} · ${formatSize(files.reduce((sum, file) => sum + file.size, 0))}`
+            : 'No files selected');
         $('#file-input, #clear-files').prop('disabled', uploading);
         $('#drop-zone').toggleClass('is-uploading', uploading);
     }
@@ -46,13 +46,13 @@ if (input) {
         const errors = [];
         for (const file of selected) {
             if (!/\.(pdf|docx)$/i.test(file.name)) {
-                errors.push(`${file.name}: поддерживаются только PDF и DOCX.`);
+                errors.push(`${file.name}: only PDF and DOCX files are supported.`);
             } else if (file.size === 0) {
-                errors.push(`${file.name}: файл пустой.`);
+                errors.push(`${file.name}: the file is empty.`);
             } else if (file.size > maxSize) {
-                errors.push(`${file.name}: размер превышает 10 МБ.`);
+                errors.push(`${file.name}: the file exceeds 10 MB.`);
             } else if (files.some((existing) => key(existing) === key(file))) {
-                errors.push(`${file.name}: уже добавлен.`);
+                errors.push(`${file.name}: already added.`);
             } else {
                 files.push(file);
             }
@@ -100,7 +100,7 @@ if (input) {
         render();
 
         for (const [index, file] of batch.entries()) {
-            $('#upload-button').text(`Загрузка ${index + 1} из ${batch.length}…`);
+            $('#upload-button').text(`Uploading ${index + 1} of ${batch.length}…`);
             const body = new FormData();
             body.append('file', file);
             try {
@@ -119,15 +119,15 @@ if (input) {
                 uploaded++;
                 files = files.filter((selected) => selected !== file);
             } catch (xhr) {
-                let message = 'Не удалось загрузить файл. Попробуйте ещё раз.';
+                let message = 'Upload failed. Please try again.';
                 if (xhr.status === 422) {
-                    message = xhr.responseJSON?.errors?.file?.[0] ?? 'Файл не прошёл проверку.';
+                    message = xhr.responseJSON?.errors?.file?.[0] ?? 'The file did not pass validation.';
                 } else if (xhr.status === 413) {
-                    message = 'Размер запроса превышает лимит сервера.';
+                    message = 'The request exceeds the server size limit.';
                 } else if (xhr.status === 419) {
-                    message = 'Сессия истекла. Обновите страницу.';
+                    message = 'Your session has expired. Please refresh the page.';
                 } else if (xhr.status === 0) {
-                    message = 'Связь потеряна. Файл мог сохраниться; проверьте перед повторной загрузкой.';
+                    message = 'Connection lost. The file may have been saved; check before uploading again.';
                 }
                 errors.push(`${file.name}: ${message}`);
             }
@@ -135,12 +135,12 @@ if (input) {
 
         uploading = false;
         render();
-        $('#upload-button').text('Загрузить файлы');
+        $('#upload-button').text('Upload files');
         const alert = $('#file-errors').empty().toggleClass('d-none', errors.length === 0);
         errors.forEach((message) => $('<div>').text(message).appendTo(alert));
         if (uploaded > 0) {
             $('#upload-notice').removeClass('d-none alert-info').addClass('alert-success')
-                .text(`Загружено файлов: ${uploaded}. Срок хранения — 24 часа.`);
+                .text(`Files uploaded: ${uploaded}. Retention period: 24 hours.`);
         }
     });
 }

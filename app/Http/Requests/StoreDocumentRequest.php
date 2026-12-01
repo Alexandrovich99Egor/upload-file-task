@@ -21,13 +21,13 @@ class StoreDocumentRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'file.required' => 'Выберите файл для загрузки.',
-            'file.file' => 'Не удалось прочитать загруженный файл.',
-            'file.min' => 'Файл не должен быть пустым.',
-            'file.max' => 'Размер файла не должен превышать 10 МБ.',
-            'file.mimes' => 'Допускаются только документы PDF и DOCX.',
-            'file.extensions' => 'Файл должен иметь расширение .pdf или .docx.',
-            'file.uploaded' => 'Не удалось загрузить файл. Проверьте размер файла.',
+            'file.required' => 'Please select a file to upload.',
+            'file.file' => 'The uploaded file could not be read.',
+            'file.min' => 'The file must not be empty.',
+            'file.max' => 'The file must not exceed 10 MB.',
+            'file.mimes' => 'Only PDF and DOCX documents are allowed.',
+            'file.extensions' => 'The file must have a .pdf or .docx extension.',
+            'file.uploaded' => 'Upload failed. Please check the file size.',
         ];
     }
 }

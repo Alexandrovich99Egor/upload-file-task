@@ -5,3 +5,5 @@ window.$ = window.jQuery = $;
 window.bootstrap = bootstrap;
 
 import './upload';
+
+import './documents';
